@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NovaMart Support Assistant</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#14213d;--muted:#5b6478;--brand:#4f46e5;--brand-ink:#fff;--bot:#eef0fa;--line:#dde1ee;--chip:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1220;--card:#171c2f;--ink:#e8ebf7;--muted:#9aa3bd;--brand:#7c78ff;--brand-ink:#0e1220;--bot:#232a45;--line:#2c3454;--chip:#171c2f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1220;--card:#171c2f;--ink:#e8ebf7;--muted:#9aa3bd;--brand:#7c78ff;--brand-ink:#0e1220;--bot:#232a45;--line:#2c3454;--chip:#171c2f;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;align-items:stretch}
+.app{width:100%;max-width:720px;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);border-right:1px solid var(--line)}
+header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:800}
+header h1{font-size:17px;margin:0}
+header p{margin:0;font-size:13px;color:var(--muted)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:5px}
+header button{margin-left:auto}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+.msg{max-width:85%;padding:10px 14px;border-radius:16px;white-space:pre-line;word-wrap:break-word;animation:in .2s ease}
+.bot{background:var(--bot);border-bottom-left-radius:4px;align-self:flex-start}
+.user{background:var(--brand);color:var(--brand-ink);border-bottom-right-radius:4px;align-self:flex-end}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start;max-width:95%}
+.chip{background:var(--chip);color:var(--brand);border:1px solid var(--brand);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}
+.chip:hover,.chip:focus-visible{background:var(--brand);color:var(--brand-ink);outline:none}
+.typing{display:flex;gap:4px;padding:14px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:b 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1;transform:translateY(-3px)}}
+form{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+input{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+input:focus{outline:2px solid var(--brand);outline-offset:1px}
+.send{background:var(--brand);color:var(--brand-ink);border:0;border-radius:12px;padding:0 18px;font:inherit;font-weight:600;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">N</div>
+    <div><h1>NovaMart Support</h1><p><span class="dot"></span>Online · replies instantly</p></div>
+    <button class="ghost" id="reset" type="button">Restart</button>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <form id="f" autocomplete="off">
+    <input id="in" placeholder="Type a question, e.g. “where is my order?”" aria-label="Message">
+    <button class="send" type="submit">Send</button>
+  </form>
+</div>
+<script>
+/*ENGINE*/
+const MENU=["Track my order","Returns & refunds","Delivery info","Find a product","Payments","Talk to a human"];
+const INTENTS=[
+{id:"greet",kw:["hello","hi","hey","good morning","good evening"],text:"Hi there! 👋 I’m NovaMart’s support assistant. What can I help you with?",chips:MENU},
+{id:"track",kw:["track","where is my order","order status","my order","parcel","package status"],flow:"order"},
+{id:"returns",kw:["return","send back","exchange","replace","wrong item","damaged"],text:"Returns policy:\n• 30 days from delivery\n• Items must be unused, in original packaging\n• Free return pickup on orders over $40\n• Final-sale and personal-care items can’t be returned\n\nTo start a return, go to My Orders → Return item.",chips:["Refund timing","Start a return","Back to menu"]},
+{id:"refund",kw:["refund","money back","reimburse","refund timing","when will i get my money"],text:"Refunds are issued to your original payment method within 5–7 business days after we receive the item. Store credit is instant.",chips:["Returns & refunds","Back to menu"]},
+{id:"startreturn",kw:["start a return","begin return","return my item","want to return"],text:"Sure! Open My Orders, pick the item, tap “Return item”, and choose a pickup slot. You’ll get a prepaid label by email within minutes.",chips:["Refund timing","Back to menu"]},
+{id:"delivery",kw:["delivery","shipping","ship","how long","arrive","deliver","delivery info"],text:"Delivery options:\n• Standard: 3–5 business days — free over $40, else $4.99\n• Express: 1–2 business days — $9.99\n• Same-day (select cities): $14.99, order before 12 pm\n\nWe ship Mon–Sat. International shipping takes 7–14 days.",chips:["Track my order","Shipping to my country","Back to menu"]},
+{id:"intl",kw:["international","country","abroad","overseas","shipping to my country"],text:"We ship to 40+ countries. Duties and taxes are calculated at checkout. Delivery takes 7–14 business days.",chips:["Delivery info","Back to menu"]},
+{id:"cancel",kw:["cancel","cancellation","change my order","change address"],text:"You can cancel or edit an order within 1 hour of placing it (My Orders → Cancel). After that, it may already be packed — refuse delivery or start a return once it arrives.",chips:["Returns & refunds","Talk to a human"]},
+{id:"pay",kw:["payment","pay","card","upi","paypal","cod","cash on delivery","promo","coupon","discount","offer","payments"],text:"We accept Visa, Mastercard, Amex, PayPal, Apple/Google Pay and cash on delivery (orders under $200).\n\nCurrent offers:\n• WELCOME10 — 10% off your first order\n• Free shipping over $40\n• Members get early sale access",chips:["Delivery info","Find a product","Back to menu"]},
+{id:"find",kw:["find a product","product","recommend","suggest","looking for","buy","shop","gift"],flow:"find"},
+{id:"warranty",kw:["warranty","guarantee","repair","broken","defect"],text:"Electronics carry a 1-year warranty; home goods 6 months. Keep your invoice and contact support with a photo of the issue.",chips:["Talk to a human","Back to menu"]},
+{id:"human",kw:["human","agent","person","representative","call","phone","email","contact","talk to a human","complaint"],text:"Our team is happy to help:\n📧 support@novamart.example\n📞 1-800-555-0142\n🕘 Mon–Sat, 9 am–8 pm\n\nShare your order ID for a faster reply.",chips:["Back to menu"]},
+{id:"thanks",kw:["thanks","thank you","thx","great","awesome"],text:"You’re welcome! Anything else I can help with?",chips:MENU},
+{id:"bye",kw:["bye","goodbye","see you","that's all"],text:"Thanks for visiting NovaMart. Have a great day! 🛍️",chips:[]},
+{id:"menu",kw:["menu","back to menu","start over","help","options"],text:"Here’s what I can help with:",chips:MENU}
+];
+const CATS={electronics:["electronics","phone","laptop","headphone","gadget","tech"],fashion:["fashion","clothes","clothing","shoes","shirt","dress"],home:["home","kitchen","furniture","decor","appliance"],beauty:["beauty","skincare","makeup","cosmetic","perfume"]};
+const PICKS={
+electronics:{low:"Wireless earbuds Lite ($29), USB-C fast charger ($19)",mid:"Noise-cancelling headphones ($89), Smart watch S2 ($119)",high:"Ultrabook 14″ ($749), Pro tablet 11″ ($399)"},
+fashion:{low:"Classic cotton tee ($14), Canvas sneakers ($39)",mid:"Denim jacket ($79), Leather belt set ($49)",high:"Wool overcoat ($189), Premium running shoes ($159)"},
+home:{low:"Ceramic mug set ($18), LED desk lamp ($24)",mid:"Air fryer 4L ($89), Memory-foam pillow set ($59)",high:"Robot vacuum ($249), Espresso machine ($329)"},
+beauty:{low:"Hydrating face wash ($12), Lip balm trio ($9)",mid:"Vitamin C serum ($34), Skincare starter kit ($65)",high:"Luxury fragrance 100ml ($160), Hair dryer Pro ($180)"}};
+let state=null,ctx={};
+const norm=s=>s.toLowerCase().replace(/[’']/g,"'").trim();
+const has=(t,list)=>list.some(k=>t.includes(k));
+function statusFor(n){const d=+n.slice(-1)%4;return[
+ "Processing 🟡 — your order is being packed. Ships within 24 hours.",
+ "Shipped 📦 — on its way. Estimated delivery in 2–3 days.",
+ "Out for delivery 🚚 — arriving today by 8 pm.",
+ "Delivered ✅ — left at your door. Not there? Check with neighbours, then contact us."][d]}
+function reply(raw){
+  const t=norm(raw);
+  if(!t)return{text:"Please type a question or pick an option below.",chips:MENU};
+  if(state&&has(t,["menu","cancel","start over","back to menu"])){state=null;return{text:"No problem. What else can I help with?",chips:MENU}}
+  if(state==="order"){
+    const m=t.match(/(?:ord[-\s]?)?(\d{5,6})/);
+    if(m){state=null;return{text:"Order ORD-"+m[1]+"\nStatus: "+statusFor(m[1]),chips:["Delivery info","Returns & refunds","Back to menu"]}}
+    return{text:"I couldn’t read that ID. Order IDs look like ORD-48213 (5–6 digits) and are in your confirmation email. Try again or type “menu”.",chips:["Back to menu"]}
+  }
+  if(state==="find"){
+    const c=Object.keys(CATS).find(k=>has(t,CATS[k])||t.includes(k));
+    if(c){ctx.cat=c;state="budget";return{text:"Great choice — "+c+". What’s your budget?",chips:["Under $50","$50–$150","Over $150"]}}
+    return{text:"Please pick a category:",chips:["Electronics","Fashion","Home","Beauty"]}
+  }
+  if(state==="budget"){
+    let b=null;
+    if(has(t,["under","low","cheap","50"])&&!has(t,["150","over"]))b="low";
+    else if(has(t,["over","high","premium","above"]))b="high";
+    else if(has(t,["mid","150","–","-"]))b="mid";
+    if(b){const p=PICKS[ctx.cat][b];state=null;return{text:"Top picks for you:\n"+p+"\n\nAll items ship free over $40 and have 30-day returns.",chips:["Find a product","Payments","Back to menu"]}}
+    return{text:"Choose a budget range:",chips:["Under $50","$50–$150","Over $150"]}
+  }
+  let best=null,top=0;
+  for(const i of INTENTS){let s=0;for(const k of i.kw){if(k.length<=3?new RegExp("\\b"+k+"\\b").test(t):t.includes(k))s+=k.split(" ").length}
+    if(s>top){top=s;best=i}}
+  if(best&&best.flow==="order"){state="order";return{text:"Happy to help! Please enter your order ID (e.g. ORD-48213).",chips:["Back to menu"]}}
+  if(best&&best.flow==="find"){state="find";ctx={};return{text:"Let’s find something. Which category?",chips:["Electronics","Fashion","Home","Beauty"]}}
+  if(best)return{text:best.text,chips:best.chips};
+  return{text:"Sorry, I didn’t quite get that. I can help with orders, returns, delivery, products and payments. Pick a topic or contact our team.",chips:MENU};
+}
+function resetState(){state=null;ctx={}}
+/*END*/
+const log=document.getElementById("log"),inp=document.getElementById("in");
+function add(text,cls){const d=document.createElement("div");d.className="msg "+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function clearChips(){log.querySelectorAll(".chips").forEach(c=>c.remove())}
+function chips(list){if(!list||!list.length)return;const w=document.createElement("div");w.className="chips";
+  list.forEach(l=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=l;b.onclick=()=>send(l);w.appendChild(b)});
+  log.appendChild(w);log.scrollTop=log.scrollHeight}
+function send(text){
+  clearChips();add(text,"user");
+  const ty=document.createElement("div");ty.className="msg bot typing";ty.innerHTML="<i></i><i></i><i></i>";log.appendChild(ty);log.scrollTop=log.scrollHeight;
+  const r=reply(text);
+  setTimeout(()=>{ty.remove();add(r.text,"bot");chips(r.chips)},450);
+}
+function start(){log.innerHTML="";resetState();add("Welcome to NovaMart! 👋 I can help with orders, returns, delivery, products and payments.","bot");chips(MENU)}
+document.getElementById("f").onsubmit=e=>{e.preventDefault();const v=inp.value.trim();if(!v)return;inp.value="";send(v)};
+document.getElementById("reset").onclick=start;
+start();
+</script>
+</body>
+</html>
